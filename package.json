@@ -1,0 +1,28 @@
+{
+  "name": "prping",
+  "version": "1.0.0",
+  "description": "PR Review Reminder Discord Bot - GitHub PR이 일정 시간 동안 리뷰 없이 방치되면 Discord로 자동 알림을 보내는 봇",
+  "main": "src/index.js",
+  "packageManager": "pnpm@10.30.3",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "deploy-commands": "node deploy-commands.js"
+  },
+  "keywords": [
+    "discord",
+    "github",
+    "pr",
+    "review",
+    "reminder",
+    "bot"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@octokit/rest": "^20.1.1",
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.5",
+    "node-cron": "^3.0.3"
+  }
+}
