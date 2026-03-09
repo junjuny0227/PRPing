@@ -122,24 +122,27 @@ async function getRequestedReviewers(owner, repo, prNumber) {
 }
 
 /**
- * 설정된 모든 레포의 오픈 PR 조회
+ * 지정한 레포 목록의 오픈 PR 전체 조회
+ * @param {{ owner: string, name: string }[]} repos
  * @returns {Promise<Array>}
  */
-async function getAllOpenPRs() {
-  const { owner, repos } = config.github;
+async function getOpenPRsForRepos(repos) {
   const results = [];
-
   for (const repo of repos) {
     try {
-      console.log(`[GitHub] ${owner}/${repo} PR 조회 중...`);
-      const prs = await getOpenPRsWithReviews(owner, repo);
+      console.log(`[GitHub] ${repo.owner}/${repo.name} PR 조회 중...`);
+      const prs = await getOpenPRsWithReviews(repo.owner, repo.name);
       results.push(...prs);
-      console.log(`[GitHub] ${owner}/${repo}: 오픈 PR ${prs.length}개`);
+      console.log(
+        `[GitHub] ${repo.owner}/${repo.name}: 오픈 PR ${prs.length}개`,
+      );
     } catch (err) {
-      console.error(`[GitHub] ${owner}/${repo} 조회 실패:`, err.message);
+      console.error(
+        `[GitHub] ${repo.owner}/${repo.name} 조회 실패:`,
+        err.message,
+      );
     }
   }
-
   return results;
 }
 
@@ -199,7 +202,7 @@ function checkIfStale(pr, staleHours) {
 }
 
 module.exports = {
-  getAllOpenPRs,
+  getOpenPRsForRepos,
   getOpenPRsWithReviews,
   checkIfStale,
 };
