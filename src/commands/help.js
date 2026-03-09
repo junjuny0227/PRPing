@@ -16,6 +16,9 @@ module.exports = {
         {
           name: '📋 커맨드 목록',
           value: [
+            '**`/add-repo`** — 레포지토리 + 알림 채널 추가',
+            '**`/remove-repo`** — 레포지토리 모니터링 제거',
+            '**`/list-repos`** — 등록된 레포지토리 목록 조회',
             '**`/status [hours]`** — 현재 stale PR 목록 조회',
             '**`/list-prs [repo]`** — 열려있는 모든 PR 조회',
             '**`/ping`** — 즉시 리마인더 체크 실행',
@@ -29,6 +32,11 @@ module.exports = {
           ].join('\n'),
         },
         {
+          name: '🚀 처음 시작하기',
+          value:
+            '1. 봇을 서버에 초대합니다.\n2. `/add-repo`로 모니터링할 레포지토리와 알림 채널을 추가합니다.\n3. 자동으로 stale PR이 감지되면 지정한 채널에 알림이 전송됩니다!',
+        },
+        {
           name: '⚙️ Stale PR이란?',
           value:
             '설정된 시간(기본 24시간) 동안 실질적인 리뷰(APPROVED 또는 CHANGES_REQUESTED)가 없는 PR을 말합니다.\nDraft PR은 알림 대상에서 제외됩니다.',
@@ -40,7 +48,7 @@ module.exports = {
         },
         {
           name: '🔔 자동 알림',
-          value: `봇이 주기적으로(기본 30분마다) PR을 체크하여 stale PR을 발견하면 이 채널에 자동 알림을 보냅니다.`,
+          value: `봇이 주기적으로(기본 30분마다) PR을 체크하여 stale PR을 발견하면 \`/add-repo\`에서 지정한 채널에 자동 알림을 보냅니다.`,
         },
       )
       .setFooter({ text: 'PRPing v1.0.0' })

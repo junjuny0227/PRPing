@@ -1,7 +1,8 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { getAllOpenPRs, checkIfStale } = require('../github');
+const { getOpenPRsForRepos, checkIfStale } = require('../github');
 const { buildPREmbed } = require('../reminder');
 const { config } = require('../config');
+const storage = require('../storage');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -22,9 +23,16 @@ module.exports = {
     const staleHours =
       interaction.options.getInteger('hours') ?? config.reminder.staleHours;
 
+    const guildRepos = storage.getGuildRepos(interaction.guildId);
+    if (guildRepos.length === 0) {
+      return interaction.editReply(
+        '⚠️ 등록된 레포지토리가 없습니다. `/add-repo`로 추가해주세요.',
+      );
+    }
+
     let allPRs;
     try {
-      allPRs = await getAllOpenPRs();
+      allPRs = await getOpenPRsForRepos(guildRepos);
     } catch (err) {
       return interaction.editReply(`❌ GitHub API 오류: ${err.message}`);
     }

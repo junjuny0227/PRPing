@@ -15,8 +15,6 @@ function getEffectiveConfig() {
       config.reminder.checkIntervalMinutes,
     remindAgainHours:
       runtimeOverrides.remindAgainHours ?? config.reminder.remindAgainHours,
-    repos: config.github.repos,
-    owner: config.github.owner,
   };
 }
 
@@ -80,16 +78,9 @@ module.exports = {
             value: `**${cfg.remindAgainHours}시간**마다`,
             inline: true,
           },
-          {
-            name: '📁 모니터링 저장소',
-            value:
-              cfg.repos.map((r) => `\`${cfg.owner}/${r}\``).join('\n') ||
-              '없음',
-            inline: false,
-          },
         )
         .setFooter({
-          text: '* 런타임 변경은 봇 재시작 시 초기화됩니다. .env에서 영구 설정 가능.',
+          text: '* 레포 설정은 `/list-repos` 에서 확인 | 런타임 변경은 봇 재시작 시 초기화됩니다.',
         })
         .setTimestamp();
 
