@@ -3,15 +3,7 @@ require('dotenv').config();
 /**
  * 환경변수 로드 및 유효성 검사
  */
-const REQUIRED_VARS = [
-  'DISCORD_TOKEN',
-  'DISCORD_CHANNEL_ID',
-  'DISCORD_GUILD_ID',
-  'DISCORD_CLIENT_ID',
-  'GITHUB_TOKEN',
-  'GITHUB_OWNER',
-  'GITHUB_REPOS',
-];
+const REQUIRED_VARS = ['DISCORD_TOKEN', 'DISCORD_CLIENT_ID', 'GITHUB_TOKEN'];
 
 function validateConfig() {
   const missing = REQUIRED_VARS.filter((key) => !process.env[key]);
@@ -32,17 +24,12 @@ try {
 const config = {
   discord: {
     token: process.env.DISCORD_TOKEN,
-    channelId: process.env.DISCORD_CHANNEL_ID,
-    guildId: process.env.DISCORD_GUILD_ID,
     clientId: process.env.DISCORD_CLIENT_ID,
+    // 선택사항: 설정 시 해당 길드에만 커맨드 등록 (즉시 적용, 개발용)
+    guildId: process.env.DISCORD_GUILD_ID,
   },
   github: {
     token: process.env.GITHUB_TOKEN,
-    owner: process.env.GITHUB_OWNER,
-    repos: (process.env.GITHUB_REPOS || '')
-      .split(',')
-      .map((r) => r.trim())
-      .filter(Boolean),
   },
   reminder: {
     staleHours: parseInt(process.env.STALE_HOURS || '24', 10),

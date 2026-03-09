@@ -1,5 +1,5 @@
 const { EmbedBuilder } = require('discord.js');
-const { getAllOpenPRs, checkIfStale } = require('./github');
+const { getOpenPRsWithReviews, checkIfStale } = require('./github');
 const storage = require('./storage');
 const { config } = require('./config');
 
@@ -122,7 +122,7 @@ function buildPREmbed(pr, staleInfo, reminderCount) {
 
 /**
  * 전체 리마인더 실행
- * - 모든 레포의 stale PR 확인 후 Discord 채널에 알림 전송
+ * - 모든 길드의 레포를 체크하여 stale PR 발견 시 레포별 지정 채널에 알림 전송
  * @param {import('discord.js').Client} client
  */
 async function runReminders(client) {
@@ -130,82 +130,119 @@ async function runReminders(client) {
 
   console.log(`[Reminder] 리마인더 체크 시작 (stale 기준: ${staleHours}시간)`);
 
-  let channel;
-  try {
-    channel = await client.channels.fetch(config.discord.channelId);
-  } catch (err) {
-    console.error('[Reminder] Discord 채널을 찾을 수 없습니다:', err.message);
-    return;
+  const guildConfigs = storage.getAllGuildConfigs();
+  const guildIds = Object.keys(guildConfigs);
+
+  if (guildIds.length === 0) {
+    console.log(
+      '[Reminder] 등록된 레포지토리가 없습니다. /add-repo로 추가하세요.',
+    );
+    return { staleCount: 0, remindedCount: 0, staleList: [] };
   }
 
-  let allPRs;
-  try {
-    allPRs = await getAllOpenPRs();
-  } catch (err) {
-    console.error('[Reminder] GitHub PR 조회 실패:', err.message);
-    return;
+  // 중복 API 호출 방지: "owner/name" 기준으로 PR을 한 번만 가져옴
+  const repoMap = new Map(); // "owner/name" → {owner, name}
+  for (const guildConfig of Object.values(guildConfigs)) {
+    for (const repo of guildConfig.repos) {
+      repoMap.set(`${repo.owner}/${repo.name}`, repo);
+    }
   }
 
-  // 열려있는 PR 키 목록으로 오래된 알림 기록 정리
-  const openPrKeys = allPRs.map((pr) => `${pr.owner}/${pr.repo}#${pr.number}`);
-  storage.pruneClosedPRs(openPrKeys);
+  const prsByRepo = new Map(); // "owner/name" → PR[]
+  for (const [key, repo] of repoMap) {
+    try {
+      const prs = await getOpenPRsWithReviews(repo.owner, repo.name);
+      prsByRepo.set(key, prs);
+    } catch (err) {
+      console.error(`[Reminder] ${key} PR 조회 실패:`, err.message);
+      prsByRepo.set(key, []);
+    }
+  }
+
+  // 닫힌 PR 기록 정리
+  const allOpenKeys = [];
+  for (const prs of prsByRepo.values()) {
+    for (const pr of prs) {
+      allOpenKeys.push(`${pr.owner}/${pr.repo}#${pr.number}`);
+    }
+  }
+  storage.pruneClosedPRs(allOpenKeys);
 
   let remindedCount = 0;
   const staleList = [];
 
-  for (const pr of allPRs) {
-    const staleInfo = checkIfStale(pr, staleHours);
-    if (!staleInfo.isStale) continue;
+  // 길드별로 각 레포의 지정 채널에 알림 전송
+  for (const [guildId, guildConfig] of Object.entries(guildConfigs)) {
+    for (const repoConfig of guildConfig.repos) {
+      const repoKey = `${repoConfig.owner}/${repoConfig.name}`;
+      const prs = prsByRepo.get(repoKey) || [];
 
-    staleList.push({ pr, staleInfo });
-
-    const reminderInfo = storage.getReminderInfo(pr.owner, pr.repo, pr.number);
-
-    // 이미 알림을 보낸 경우, 재알림 간격 확인
-    if (reminderInfo) {
-      const lastRemindedAt = new Date(reminderInfo.lastRemindedAt);
-      const hoursSinceLastReminder =
-        (Date.now() - lastRemindedAt.getTime()) / (1000 * 60 * 60);
-      if (hoursSinceLastReminder < remindAgainHours) {
-        console.log(
-          `[Reminder] #${pr.number} 스킵 (마지막 알림: ${Math.floor(hoursSinceLastReminder)}시간 전)`,
+      let channel;
+      try {
+        channel = await client.channels.fetch(repoConfig.channelId);
+      } catch (err) {
+        console.error(
+          `[Reminder] 채널 조회 실패 (guild: ${guildId}, channel: ${repoConfig.channelId}):`,
+          err.message,
         );
         continue;
       }
-    }
 
-    const reminderCount = reminderInfo ? reminderInfo.reminderCount : 0;
-    const embed = buildPREmbed(pr, staleInfo, reminderCount);
+      for (const pr of prs) {
+        const staleInfo = checkIfStale(pr, staleHours);
+        if (!staleInfo.isStale) continue;
 
-    // 작성자 및 리뷰 요청된 리뷰어 멘션 수집
-    const mentionSet = new Set();
-    const authorDiscordId =
-      storage.getDiscordId(pr.author) || config.userMapping[pr.author];
-    if (authorDiscordId) mentionSet.add(`<@${authorDiscordId}>`);
+        staleList.push({ pr, staleInfo });
 
-    for (const reviewer of pr.requestedReviewers) {
-      const reviewerDiscordId =
-        storage.getDiscordId(reviewer) || config.userMapping[reviewer];
-      if (reviewerDiscordId) mentionSet.add(`<@${reviewerDiscordId}>`);
-    }
+        const reminderInfo = storage.getReminderInfo(
+          pr.owner,
+          pr.repo,
+          pr.number,
+        );
+        if (reminderInfo) {
+          const hoursSinceLastReminder =
+            (Date.now() - new Date(reminderInfo.lastRemindedAt).getTime()) /
+            (1000 * 60 * 60);
+          if (hoursSinceLastReminder < remindAgainHours) {
+            console.log(
+              `[Reminder] #${pr.number} 스킵 (마지막 알림: ${Math.floor(hoursSinceLastReminder)}시간 전)`,
+            );
+            continue;
+          }
+        }
 
-    const mentionText =
-      mentionSet.size > 0
-        ? `${[...mentionSet].join(' ')} PR 리뷰가 필요합니다! 👇`
-        : `📌 **${pr.owner}/${pr.repo}** — 리뷰 대기 중인 PR이 있어요!`;
+        const reminderCount = reminderInfo ? reminderInfo.reminderCount : 0;
+        const embed = buildPREmbed(pr, staleInfo, reminderCount);
 
-    try {
-      await channel.send({ content: mentionText, embeds: [embed] });
-      storage.setReminderInfo(pr.owner, pr.repo, pr.number);
-      remindedCount++;
-      console.log(
-        `[Reminder] 알림 전송: ${pr.owner}/${pr.repo}#${pr.number} "${pr.title}"`,
-      );
-    } catch (err) {
-      console.error(
-        `[Reminder] 알림 전송 실패 (${pr.owner}/${pr.repo}#${pr.number}):`,
-        err.message,
-      );
+        const mentionSet = new Set();
+        const authorDiscordId =
+          storage.getDiscordId(pr.author) || config.userMapping[pr.author];
+        if (authorDiscordId) mentionSet.add(`<@${authorDiscordId}>`);
+        for (const reviewer of pr.requestedReviewers) {
+          const reviewerDiscordId =
+            storage.getDiscordId(reviewer) || config.userMapping[reviewer];
+          if (reviewerDiscordId) mentionSet.add(`<@${reviewerDiscordId}>`);
+        }
+
+        const mentionText =
+          mentionSet.size > 0
+            ? `${[...mentionSet].join(' ')} PR 리뷰가 필요합니다! 👇`
+            : `📌 **${pr.owner}/${pr.repo}** — 리뷰 대기 중인 PR이 있어요!`;
+
+        try {
+          await channel.send({ content: mentionText, embeds: [embed] });
+          storage.setReminderInfo(pr.owner, pr.repo, pr.number);
+          remindedCount++;
+          console.log(
+            `[Reminder] 알림 전송: ${pr.owner}/${pr.repo}#${pr.number} → #${channel.name}`,
+          );
+        } catch (err) {
+          console.error(
+            `[Reminder] 알림 전송 실패 (${pr.owner}/${pr.repo}#${pr.number}):`,
+            err.message,
+          );
+        }
+      }
     }
   }
 

@@ -36,11 +36,9 @@ function createBot() {
     console.log(`\n✅ PRPing 봇이 시작되었습니다!`);
     console.log(`   봇 이름: ${readyClient.user.tag}`);
     console.log(`   로드된 커맨드: ${client.commands.size}개`);
-    console.log(
-      `   모니터링 레포: ${config.github.repos.map((r) => `${config.github.owner}/${r}`).join(', ')}`,
-    );
     console.log(`   Stale 기준: ${config.reminder.staleHours}시간`);
     console.log(`   체크 주기: ${config.reminder.checkIntervalMinutes}분\n`);
+    console.log(`   팁: /add-repo 으로 모니터링할 레포지토리를 등록하세요!\n`);
 
     readyClient.user.setPresence({
       activities: [{ name: `PR 리뷰 감시 중 👀` }],

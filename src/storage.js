@@ -8,6 +8,11 @@ const STORAGE_PATH = path.join(__dirname, '..', 'data', 'state.json');
  *
  * 저장 형식:
  * {
+ *   guilds: {
+ *     "<guild_id>": {
+ *       repos: [{ owner, name, channelId }]
+ *     }
+ *   },
  *   reminders: {
  *     "<owner>/<repo>#<pr_number>": {
  *       lastRemindedAt: ISO 날짜 문자열,
@@ -34,7 +39,10 @@ class Storage {
     try {
       if (fs.existsSync(STORAGE_PATH)) {
         const raw = fs.readFileSync(STORAGE_PATH, 'utf-8');
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        // 구버전 state.json 마이그레이션
+        if (!parsed.guilds) parsed.guilds = {};
+        return parsed;
       }
     } catch (err) {
       console.warn(
@@ -42,7 +50,7 @@ class Storage {
         err.message,
       );
     }
-    return { reminders: {}, userMapping: {} };
+    return { guilds: {}, reminders: {}, userMapping: {} };
   }
 
   _save() {
@@ -111,6 +119,62 @@ class Storage {
       }
     }
     if (changed) this._save();
+  }
+
+  // ── 길드별 레포 설정 ─────────────────────────────────────────
+
+  /**
+   * 길드에 등록된 레포 목록 반환
+   * @param {string} guildId
+   * @returns {{ owner: string, name: string, channelId: string }[]}
+   */
+  getGuildRepos(guildId) {
+    return this.state.guilds[guildId]?.repos || [];
+  }
+
+  /**
+   * 길드에 레포 추가 (이미 있으면 채널 ID 업데이트)
+   * @param {string} guildId
+   * @param {string} owner
+   * @param {string} repoName
+   * @param {string} channelId
+   */
+  addGuildRepo(guildId, owner, repoName, channelId) {
+    if (!this.state.guilds[guildId]) {
+      this.state.guilds[guildId] = { repos: [] };
+    }
+    const repos = this.state.guilds[guildId].repos;
+    const idx = repos.findIndex(
+      (r) => r.owner === owner && r.name === repoName,
+    );
+    if (idx >= 0) {
+      repos[idx].channelId = channelId;
+    } else {
+      repos.push({ owner, name: repoName, channelId });
+    }
+    this._save();
+  }
+
+  /**
+   * 길드에서 레포 제거
+   * @param {string} guildId
+   * @param {string} owner
+   * @param {string} repoName
+   */
+  removeGuildRepo(guildId, owner, repoName) {
+    if (!this.state.guilds[guildId]) return;
+    this.state.guilds[guildId].repos = this.state.guilds[guildId].repos.filter(
+      (r) => !(r.owner === owner && r.name === repoName),
+    );
+    this._save();
+  }
+
+  /**
+   * 모든 길드 설정 반환
+   * @returns {{ [guildId: string]: { repos: Array } }}
+   */
+  getAllGuildConfigs() {
+    return this.state.guilds;
   }
 
   // ── 유저 매핑 관리 ──────────────────────────────────────────
