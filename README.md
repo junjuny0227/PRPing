@@ -20,18 +20,21 @@ GitHub PR이 일정 시간 이상 리뷰 없이 방치되면 Discord로 자동 @
 
 ## 슬래시 커맨드
 
-| 커맨드                     | 설명                          |
-| -------------------------- | ----------------------------- |
-| `/status [hours]`          | 현재 stale PR 목록 조회       |
-| `/list-prs [repo]`         | 모든 열린 PR 목록 조회        |
-| `/ping`                    | 즉시 리마인더 체크 실행       |
-| `/map-user add`            | GitHub-Discord 유저 매핑 추가 |
-| `/map-user remove`         | 유저 매핑 삭제                |
-| `/map-user list`           | 유저 매핑 목록 조회           |
-| `/config-bot show`         | 현재 봇 설정 확인             |
-| `/config-bot set-stale`    | stale 기준 시간 변경          |
-| `/config-bot set-interval` | 체크 주기 변경                |
-| `/help`                    | 사용법 안내                   |
+| 커맨드                     | 설명                             |
+| -------------------------- | -------------------------------- |
+| `/add-repo`                | 레포지토리 + 알림 채널 매핑 추가 |
+| `/remove-repo`             | 레포지토리 모니터링 제거         |
+| `/list-repos`              | 등록된 레포지토리 목록 조회      |
+| `/status [hours]`          | 현재 stale PR 목록 조회          |
+| `/list-prs [repo]`         | 모든 열린 PR 목록 조회           |
+| `/ping`                    | 즉시 리마인더 체크 실행          |
+| `/map-user add`            | GitHub-Discord 유저 매핑 추가    |
+| `/map-user remove`         | 유저 매핑 삭제                   |
+| `/map-user list`           | 유저 매핑 목록 조회              |
+| `/config-bot show`         | 현재 봇 설정 확인                |
+| `/config-bot set-stale`    | stale 기준 시간 변경             |
+| `/config-bot set-interval` | 체크 주기 변경                   |
+| `/help`                    | 사용법 안내                      |
 
 ---
 
@@ -81,23 +84,15 @@ cp .env.example .env
 # Discord 봇 토큰 (개발자 포털 > Bot > Token)
 DISCORD_TOKEN=your_bot_token
 
-# 알림을 보낼 채널 ID (채널 우클릭 > ID 복사)
-DISCORD_CHANNEL_ID=123456789012345678
-
-# 봇이 있는 서버 ID (서버 우클릭 > ID 복사)
-DISCORD_GUILD_ID=123456789012345678
-
 # 봇의 애플리케이션 ID (개발자 포털 > General Information)
 DISCORD_CLIENT_ID=123456789012345678
 
+# [선택사항] 서버 ID — 설정 시 해당 서버에만 커맨드 즉시 등록 (개발/테스트용)
+# 설정하지 않으면 모든 서버에 글로벌 등록 (최대 1시간 소요)
+# DISCORD_GUILD_ID=123456789012345678
+
 # GitHub Personal Access Token (repo 권한)
 GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxx
-
-# 모니터링할 GitHub 조직/유저명
-GITHUB_OWNER=your-org-or-username
-
-# 모니터링할 저장소 (쉼표로 여러 개 가능)
-GITHUB_REPOS=backend,frontend,mobile
 
 # 기준 설정 (선택사항, 기본값 사용 가능)
 STALE_HOURS=24
@@ -108,6 +103,9 @@ REMIND_AGAIN_HOURS=12
 USER_MAPPING={"github_user1": "discord_id1", "github_user2": "discord_id2"}
 ```
 
+> 레포지토리와 알림 채널은 `.env`에서 설정하지 않습니다.
+> 봇 실행 후 Discord에서 `/add-repo` 커맨드로 추가합니다.
+
 ---
 
 ### 4. 슬래시 커맨드 등록
@@ -116,7 +114,8 @@ USER_MAPPING={"github_user1": "discord_id1", "github_user2": "discord_id2"}
 pnpm run deploy-commands
 ```
 
-> 길드(서버) 단위 등록이라 즉시 적용됩니다.
+> `DISCORD_GUILD_ID`가 설정되어 있으면 해당 서버에만 즉시 등록됩니다. (개발용)
+> 설정하지 않으면 글로벌 등록되어 모든 서버에서 사용 가능합니다. (최대 1시간 소요)
 
 ---
 
@@ -132,6 +131,18 @@ pnpm run dev
 
 ---
 
+### 6. 레포지토리 등록
+
+봇이 실행된 후 Discord에서 `/add-repo` 커맨드로 모니터링할 레포지토리와 알림 채널을 추가합니다:
+
+```
+/add-repo owner:themoment-team repo:datagsm-front channel:#pr-알림
+```
+
+레포마다 서로 다른 채널을 지정할 수 있고, `/list-repos`로 현재 설정을 확인할 수 있습니다.
+
+---
+
 ## 프로젝트 구조
 
 ```
@@ -142,9 +153,12 @@ PRPing/
 │   ├── github.js         # GitHub API 연동 (PR/리뷰 조회)
 │   ├── reminder.js       # Stale PR 감지 및 알림 전송 로직
 │   ├── scheduler.js      # node-cron 기반 주기적 체크
-│   ├── storage.js        # 알림 상태 영속화 (JSON 파일)
+│   ├── storage.js        # 알림 상태 및 길드별 레포 설정 영속화
 │   ├── config.js         # 환경변수 로드 및 설정 관리
 │   └── commands/         # 슬래시 커맨드 모음
+│       ├── add-repo.js   # /add-repo
+│       ├── remove-repo.js# /remove-repo
+│       ├── list-repos.js # /list-repos
 │       ├── status.js     # /status
 │       ├── list-prs.js   # /list-prs
 │       ├── ping.js       # /ping
